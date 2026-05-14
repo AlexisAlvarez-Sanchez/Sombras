@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Proyecto Final – Unidad 4 · Iluminación y Sombreado</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;600&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0a0a12;
+      color: #c8d8f0;
+      font-family: 'Exo 2', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      width: 100%;
+      padding: 18px 32px 14px;
+      border-bottom: 1px solid #1e2a44;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    header h1 {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1.1rem;
+      color: #7eb8f7;
+      letter-spacing: 0.04em;
+    }
+
+    header span {
+      font-size: 0.78rem;
+      color: #4a6080;
+      font-weight: 300;
+    }
+
+    #canvas-wrap {
+      position: relative;
+      margin: 22px 0 0;
+      border: 1px solid #1a2840;
+      box-shadow: 0 0 40px #0d1f3a;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    #canvas-wrap canvas { display: block; }
+
+    /* HUD overlay */
+    #hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(8,14,26,0.82);
+      border: 1px solid #1e3050;
+      border-radius: 4px;
+      padding: 10px 14px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.72rem;
+      line-height: 1.85;
+      pointer-events: none;
+      color: #7eb8f7;
+    }
+
+    #hud .key { color: #f0c060; }
+    #hud .val { color: #80f0a0; }
+
+    /* legend */
+    #legend {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      display: flex;
+      gap: 16px;
+      background: rgba(8,14,26,0.82);
+      border: 1px solid #1e3050;
+      border-radius: 4px;
+      padding: 8px 12px;
+      font-size: 0.68rem;
+      pointer-events: none;
+    }
+
+    .leg-item { display: flex; align-items: center; gap: 6px; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    footer {
+      margin: 16px 0 24px;
+      font-size: 0.72rem;
+      color: #2a4060;
+      font-family: 'Share Tech Mono', monospace;
+      letter-spacing: 0.03em;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>UNIDAD 4 · RELLENO, ILUMINACIÓN Y SOMBREADO</h1>
+  <span>Ingeniería en Sistemas Computacionales · Graficación · 2026</span>
+</header>
+
+<div id="canvas-wrap">
+  <div id="hud">
+    <div><span class="key">[L]</span>  Luz del mouse: <span class="val" id="luzVal">ON</span></div>
+    <div><span class="key">[C]</span>  Color de esfera: <span class="val" id="colorVal">Rojo</span></div>
+    <div><span class="key">[B]</span>  Brillo: <span class="val" id="brilloVal">Alto</span></div>
+    <div><span class="key">[R]</span>  Rotación: <span class="val" id="rotVal">ON</span></div>
+    <div style="margin-top:6px; color:#3a5070">🖱 Drag: orbitar · Scroll: zoom</div>
+  </div>
+  <div id="legend">
+    <div class="leg-item"><div class="dot" style="background:#e06050"></div><span>specularMaterial</span></div>
+    <div class="leg-item"><div class="dot" style="background:#5080c0"></div><span>ambientMaterial</span></div>
+    <div class="leg-item"><div class="dot" style="background:linear-gradient(135deg,#f00,#0f0)"></div><span>normalMaterial</span></div>
+  </div>
+</div>
+
+<footer>Dr. Juan Gabriel Loaiza · Proyecto Integrador Unidad 4</footer>
+
+<script>
+// ─── Estado global ───────────────────────────────────────────────────────────
+let moverLuz   = true;
+let rotar      = true;
+let brilloIdx  = 0;       // 0=Alto 1=Medio 2=Bajo
+let colorIdx   = 0;       // 0=Rojo 1=Verde 2=Azul 3=Naranja
+const brillo   = [100, 40, 10];
+const nombres  = ['Alto','Medio','Bajo'];
+const colores  = [
+  [230, 70, 60],
+  [60, 200, 90],
+  [60, 110, 230],
+  [230, 140, 40]
+];
+const colNombres = ['Rojo','Verde','Azul','Naranja'];
+
+// ─── p5.js sketch ────────────────────────────────────────────────────────────
+new p5(function(p) {
+
+  p.setup = function() {
+    let cnv = p.createCanvas(820, 500, p.WEBGL);
+    cnv.parent('canvas-wrap');
+    p.textFont('Share Tech Mono');
+  };
+
+  p.draw = function() {
+    p.background(10, 12, 20);
+    p.orbitControl();
+
+    // ── Iluminación (modelo I = Ia + Id + Is) ──────────────────────────────
+    // 1) Luz ambiental (Ia): ilumina toda la escena por igual
+    p.ambientLight(55);
+
+    // 2) Luz direccional (Id): simula el sol, depende del ángulo N·L
+    p.directionalLight(200, 200, 255,  1, 1, -1);
+    p.directionalLight(80, 60, 120,   -1, -0.5, 0.5);
+
+    // 3) Luz puntual (Is): proviene de un punto, sigue al mouse si moverLuz=true
+    if (moverLuz) {
+      p.pointLight(255, 220, 180,
+        p.mouseX - p.width / 2,
+        p.mouseY - p.height / 2,
+        280);
+    } else {
+      p.pointLight(255, 220, 180, 0, -180, 280);
+    }
+
+    let ang = rotar ? p.frameCount * 0.012 : 0;
+
+    // ── Objeto 1: Esfera con specularMaterial (reflejo brillante Is) ──────
+    p.push();
+    p.translate(-260, 0, 0);
+    p.rotateY(ang);
+    p.noStroke();
+    p.specularMaterial(...colores[colorIdx]);
+    p.shininess(brillo[brilloIdx]);
+    p.sphere(85, 40, 40);
+    p.pop();
+
+    // ── Objeto 2: Cubo con ambientMaterial (mate, solo Ia+Id) ─────────────
+    p.push();
+    p.translate(0, 0, 0);
+    p.rotateY(ang);
+    p.rotateX(ang * 0.4);
+    p.noStroke();
+    p.ambientMaterial(70, 130, 210);
+    p.box(130);
+    p.pop();
+
+    // ── Objeto 3: Toroide con normalMaterial (visualiza normales) ─────────
+    p.push();
+    p.translate(260, 0, 0);
+    p.rotateX(ang * 0.8);
+    p.rotateY(ang * 0.5);
+    p.noStroke();
+    p.normalMaterial();
+    p.torus(72, 22, 40, 20);
+    p.pop();
+
+    // ── Etiquetas flotantes ───────────────────────────────────────────────
+    p.push();
+    p.translate(-260, 110, 0);
+    p.fill(230, 180, 180);
+    p.noStroke();
+    p.textAlign(p.CENTER);
+    p.textSize(11);
+    p.text('specularMaterial\nshininess(' + brillo[brilloIdx] + ')', 0, 0);
+    p.pop();
+
+    p.push();
+    p.translate(0, 110, 0);
+    p.fill(150, 190, 240);
+    p.noStroke();
+    p.textAlign(p.CENTER);
+    p.textSize(11);
+    p.text('ambientMaterial\n(mate)', 0, 0);
+    p.pop();
+
+    p.push();
+    p.translate(260, 110, 0);
+    p.fill(180, 240, 180);
+    p.noStroke();
+    p.textAlign(p.CENTER);
+    p.textSize(11);
+    p.text('normalMaterial\n(normales)', 0, 0);
+    p.pop();
+  };
+
+  p.keyPressed = function() {
+    // [L] – alternar luz del mouse
+    if (p.key === 'L' || p.key === 'l') {
+      moverLuz = !moverLuz;
+      document.getElementById('luzVal').textContent = moverLuz ? 'ON' : 'OFF';
+    }
+    // [C] – cambiar color de la esfera
+    if (p.key === 'C' || p.key === 'c') {
+      colorIdx = (colorIdx + 1) % colores.length;
+      document.getElementById('colorVal').textContent = colNombres[colorIdx];
+    }
+    // [B] – ciclar nivel de brillo
+    if (p.key === 'B' || p.key === 'b') {
+      brilloIdx = (brilloIdx + 1) % brillo.length;
+      document.getElementById('brilloVal').textContent = nombres[brilloIdx];
+    }
+    // [R] – toggle rotación
+    if (p.key === 'R' || p.key === 'r') {
+      rotar = !rotar;
+      document.getElementById('rotVal').textContent = rotar ? 'ON' : 'OFF';
+    }
+  };
+
+});
+</script>
+</body>
+</html>
